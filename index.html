@@ -2,50 +2,493 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Melbourne Solar Forecast Dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Solar Forecast Dashboard</title>
 <style>
-body{font-family:Segoe UI,Arial,sans-serif;background:#f4f7fb;color:#222;margin:0;padding:20px}
+:root{
+  --bg:#f4f7fb;--card:#fff;--text:#1f2937;--muted:#6b7280;--border:#e5e7eb;--grid:#e9edf2;--axis:#9ca3af;
+  --accent:#2563eb;--accent-fill:rgba(37,99,235,.14);--hover:#eef5ff;--selected:#dbeafe;
+  --ok:#15803d;--err:#b91c1c;--warn:#b45309;--info:#1d4ed8;
+  --sunny:#f59e0b;--partly:#22c55e;--cloudy:#3b82f6;--overcast:#4b5563;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0f172a;--card:#1e293b;--text:#e5e7eb;--muted:#94a3b8;--border:#334155;--grid:#2b3a50;--axis:#64748b;
+    --accent:#60a5fa;--accent-fill:rgba(96,165,250,.18);--hover:#273449;--selected:#1e3a5f;
+    --ok:#4ade80;--err:#f87171;--warn:#fbbf24;--info:#93c5fd;
+    --overcast:#94a3b8;
+  }
+}
+*{box-sizing:border-box}
+body{font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;background:var(--bg);color:var(--text);margin:0;padding:20px;line-height:1.45}
 .container{max-width:1200px;margin:auto}
-.card{background:#fff;border-radius:12px;padding:20px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
-h1{margin-top:0}.controls{display:flex;flex-wrap:wrap;gap:16px;margin-bottom:16px}
-label{display:block;font-size:.9rem;font-weight:600}.status{margin:10px 0;font-weight:600}
-svg{width:100%;border:1px solid #ddd;border-radius:8px;background:#fff}.legend{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0}.sw{width:14px;height:14px;display:inline-block;border-radius:3px;margin-right:6px}.day-row{padding:8px;cursor:pointer}.day-row:hover{background:#eef5ff}.selected{background:#dbeafe}
-@media (prefers-color-scheme: dark){body{background:#111827;color:#e5e7eb}.card,svg{background:#1f2937}.day-row:hover{background:#374151}}
+.card{background:var(--card);border-radius:12px;padding:20px;box-shadow:0 2px 8px rgba(0,0,0,.08);border:1px solid var(--border)}
+h1{margin:0 0 4px;font-size:1.6rem}
+h2{font-size:1.1rem;margin:28px 0 8px}
+.sub{color:var(--muted);margin:0 0 18px;font-size:.92rem}
+
+/* Controls */
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;align-items:end;margin-bottom:12px}
+.control label{display:block;font-size:.85rem;font-weight:600;margin-bottom:6px}
+.control output{font-weight:600;color:var(--accent);margin-left:6px}
+input[type=range]{width:100%;accent-color:var(--accent)}
+select,button{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px 10px;width:100%}
+button{cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button.primary:disabled{opacity:.6;cursor:progress}
+button.link{width:auto;padding:2px 8px;margin-left:6px;font-size:.85rem}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Status */
+.status{margin:8px 0 4px;font-weight:600;min-height:1.5em}
+.status.info{color:var(--info)}.status.ok{color:var(--ok)}.status.warn{color:var(--warn)}.status.error{color:var(--err)}
+
+/* Stat tiles */
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:12px}
+.tile{border:1px solid var(--border);border-radius:10px;padding:12px 14px}
+.tile .k{font-size:.8rem;color:var(--muted)}
+.tile .v{font-size:1.5rem;font-weight:700;margin-top:2px}
+.tile .v small{font-size:.85rem;font-weight:600;color:var(--muted)}
+
+/* Charts */
+.chart-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:8px}
+svg.chart{display:block;width:100%;min-width:640px;height:auto}
+svg.chart text{fill:var(--text);font-size:15px;font-family:inherit}
+svg.chart .tick{fill:var(--muted);font-size:13px}
+svg.chart .grid{stroke:var(--grid);stroke-width:1}
+svg.chart .axis{stroke:var(--axis);stroke-width:1.5}
+svg.chart .val{font-weight:600;font-size:14px}
+svg.chart .bar{cursor:pointer;outline:none}
+svg.chart .bar .hit{fill:transparent}
+svg.chart .bar:hover .hit{fill:var(--hover)}
+svg.chart .bar.sel .hit{fill:var(--selected)}
+svg.chart .bar:focus-visible .hit{stroke:var(--accent);stroke-width:2}
+svg.chart .area{fill:var(--accent-fill)}
+svg.chart .line{fill:none;stroke:var(--accent);stroke-width:3;stroke-linejoin:round}
+svg.chart .dot{fill:var(--accent)}
+svg.chart .hover-pt{fill:transparent}
+svg.chart .hover-pt:hover{fill:var(--accent-fill)}
+svg.chart .empty{fill:var(--muted);font-size:16px}
+.c-sunny{fill:var(--sunny);background:var(--sunny)}
+.c-partly{fill:var(--partly);background:var(--partly)}
+.c-cloudy{fill:var(--cloudy);background:var(--cloudy)}
+.c-overcast{fill:var(--overcast);background:var(--overcast)}
+
+.legend{display:flex;gap:16px;flex-wrap:wrap;margin:10px 0 0;font-size:.9rem}
+.sw{width:14px;height:14px;display:inline-block;border-radius:3px;margin-right:6px;vertical-align:-2px}
+
+/* Daily rows */
+.days{border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.day-row{display:grid;grid-template-columns:auto minmax(120px,1fr) auto minmax(150px,auto);gap:12px;align-items:center;
+  width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--border);border-radius:0;padding:10px 14px;cursor:pointer}
+.day-row:last-child{border-bottom:0}
+.day-row:hover{background:var(--hover)}
+.day-row[aria-pressed=true]{background:var(--selected)}
+.day-row .rel{color:var(--muted);font-size:.85rem;margin-left:6px}
+.day-row .kwh{font-weight:700;text-align:right}
+.day-row .cc{color:var(--muted);font-size:.9rem}
+.total{margin:12px 2px 0;font-size:1.05rem}
+.note{color:var(--muted);font-size:.82rem;margin-top:20px}
+
+@media (max-width:600px){
+  body{padding:10px}.card{padding:14px}h1{font-size:1.3rem}
+  .day-row{grid-template-columns:auto 1fr auto;row-gap:2px}
+  .day-row .cc{grid-column:2 / -1}
+}
 </style>
 </head>
 <body>
-<div class="container"><div class="card">
-<h1>Melbourne Solar Forecast Dashboard</h1>
-<div class="controls">
-<div><label>System Size</label><input id="systemSize" type="range" min="1" max="20" value="8"><span id="kw"> 8 kW</span></div>
-<div><label>Orientation</label><select id="orientation"><option value="1">North</option><option value="0.92">East-West</option><option value="0.75">South</option></select></div>
-<div><label>Performance Ratio</label><select id="pr"><option>0.75</option><option>0.80</option><option selected>0.82</option><option>0.85</option></select></div>
-<div><button onclick="loadForecast()">Load Forecast</button></div>
-</div>
-<div id="status" class="status"></div>
-<h3>Daily Solar Forecast</h3>
-<svg id="dailyChart" viewBox="0 0 900 350"></svg>
-<div class="legend">
-<div><span class="sw" style="background:#f59e0b"></span>Sunny</div>
-<div><span class="sw" style="background:#22c55e"></span>Partly Cloudy</div>
-<div><span class="sw" style="background:#3b82f6"></span>Cloudy</div>
-<div><span class="sw" style="background:#4b5563"></span>Heavy Overcast</div>
-</div>
-<h3>Hourly Generation Profile</h3>
-<svg id="hourlyChart" viewBox="0 0 900 350"></svg>
-<div id="summary"></div>
-</div></div>
+<div class="container"><main class="card">
+  <h1>Solar Forecast Dashboard</h1>
+  <p class="sub">Estimated rooftop solar generation from the 7-day weather forecast (Open-Meteo).</p>
+
+  <div class="controls">
+    <div class="control">
+      <label for="systemSize">System size <output id="kwOut" for="systemSize">8 kW</output></label>
+      <input id="systemSize" type="range" min="1" max="20" step="0.5" value="8">
+    </div>
+    <div class="control">
+      <label for="orientation">Panel orientation</label>
+      <select id="orientation">
+        <option value="north" selected>North</option>
+        <option value="ew">East-West (split)</option>
+        <option value="east">East</option>
+        <option value="west">West</option>
+        <option value="south">South</option>
+      </select>
+    </div>
+    <div class="control">
+      <label for="pr">Performance ratio</label>
+      <select id="pr">
+        <option value="0.75">0.75 (older / partly shaded)</option>
+        <option value="0.80">0.80</option>
+        <option value="0.82" selected>0.82 (typical)</option>
+        <option value="0.85">0.85 (new, unshaded)</option>
+      </select>
+    </div>
+    <div class="control">
+      <button id="refresh" class="primary" type="button">Refresh forecast</button>
+    </div>
+  </div>
+
+  <div id="status" class="status" role="status" aria-live="polite"></div>
+
+  <div class="tiles" id="tiles" aria-live="polite"></div>
+
+  <h2>Daily solar forecast</h2>
+  <div class="chart-wrap"><svg id="dailyChart" class="chart" viewBox="0 0 900 360" role="group" aria-label="Daily generation chart"></svg></div>
+  <div class="legend" aria-label="Weather legend (average daytime cloud cover)">
+    <div><span class="sw c-sunny"></span>Sunny (&le;30% cloud)</div>
+    <div><span class="sw c-partly"></span>Partly cloudy (31–60%)</div>
+    <div><span class="sw c-cloudy"></span>Cloudy (61–80%)</div>
+    <div><span class="sw c-overcast"></span>Heavy overcast (&gt;80%)</div>
+  </div>
+
+  <h2 id="hourlyTitle">Hourly generation profile</h2>
+  <div class="chart-wrap"><svg id="hourlyChart" class="chart" viewBox="0 0 900 340" role="img" aria-label="Hourly generation chart"></svg></div>
+
+  <h2>Daily forecast</h2>
+  <div id="days" class="days"></div>
+  <p id="total" class="total"></p>
+
+  <p class="note">Estimates use Open-Meteo tilted-plane irradiance for a 22° roof pitch, multiplied by system size and performance ratio.
+  Real output also depends on shading, inverter limits, panel temperature and soiling, so treat these figures as a guide.</p>
+</main></div>
+
 <script>
-const LAT=-37.728,LON=144.943;let latestData=null;
-document.getElementById('systemSize').addEventListener('input',e=>document.getElementById('kw').textContent=' '+e.target.value+' kW');
-function getDayLabel(offset){const d=new Date();d.setDate(d.getDate()+offset);return d.toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'});}
-function cloudColor(c){if(c>80)return '#4b5563';if(c>60)return '#3b82f6';if(c>30)return '#22c55e';return '#f59e0b';}
-async function loadForecast(){try{document.getElementById('status').textContent='Loading forecast...';const url=`https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&hourly=cloud_cover,shortwave_radiation&forecast_days=7&timezone=Australia/Melbourne`;const r=await fetch(url);const data=await r.json();latestData=data;render();document.getElementById('status').textContent='✅ Forecast loaded successfully at '+new Date().toLocaleString('en-AU');}catch(e){document.getElementById('status').textContent='❌ Failed to load forecast';console.error(e);}}
-function render(){const size=+document.getElementById('systemSize').value,o=+document.getElementById('orientation').value,pr=+document.getElementById('pr').value;let totals=[],clouds=[];for(let d=0;d<7;d++){let t=0,c=0;for(let h=d*24;h<d*24+24;h++){t+=(Math.max(0,latestData.hourly.shortwave_radiation[h])/1000)*size*o*pr;c+=latestData.hourly.cloud_cover[h];}totals.push(t);clouds.push(c/24);}drawDaily(totals,clouds);drawHourly(0);let s='<h3>Daily Forecast</h3>';totals.forEach((v,i)=>s+=`<div id=row${i} class='day-row' onclick='selectDay(${i})'>${getDayLabel(i)} - ${v.toFixed(1)} kWh - Cloud Cover ${clouds[i].toFixed(0)}%</div>`);s+=`<p><strong>7 Day Total:</strong> ${totals.reduce((a,b)=>a+b,0).toFixed(1)} kWh</p>`;document.getElementById('summary').innerHTML=s;}
-function drawDaily(totals,clouds){let max=Math.max(...totals),svg='<line x1=50 y1=300 x2=850 y2=300 stroke=black/><line x1=50 y1=20 x2=50 y2=300 stroke=black/>';totals.forEach((v,i)=>{let h=v/max*220,x=90+i*100;svg+=`<rect onclick='selectDay(${i})' x='${x}' y='${300-h}' width='60' height='${h}' fill='${cloudColor(clouds[i])}'/><text x='${x+5}' y='320'>${getDayLabel(i).split(' ')[0]}</text><text x='${x-5}' y='${290-h}'>${v.toFixed(1)}</text>`});document.getElementById('dailyChart').innerHTML=svg;}
-function selectDay(d){document.querySelectorAll('.day-row').forEach(x=>x.classList.remove('selected'));let r=document.getElementById('row'+d);if(r)r.classList.add('selected');drawHourly(d);document.getElementById('status').textContent='✅ Viewing hourly forecast for '+getDayLabel(d);}
-function drawHourly(day){if(!latestData)return;const size=+document.getElementById('systemSize').value,o=+document.getElementById('orientation').value,pr=+document.getElementById('pr').value;let p=[],m=0;for(let h=0;h<24;h++){let idx=day*24+h;let kw=(latestData.hourly.shortwave_radiation[idx]/1000)*size*o*pr;kw=Math.max(0,kw);p.push(kw);m=Math.max(m,kw);}let poly='',svg='<line x1=50 y1=300 x2=850 y2=300 stroke=black/><line x1=50 y1=20 x2=50 y2=300 stroke=black/>';p.forEach((v,i)=>{let x=50+i*(800/23),y=280-((m? v/m:0)*220);poly+=x+','+y+' ';svg+=`<text x='${x-5}' y='320' font-size='10'>${i}</text>`});svg+=`<polyline fill='none' stroke='#2563eb' stroke-width='4' points='${poly}'/>`;document.getElementById('hourlyChart').innerHTML=svg;}
-loadForecast();
+'use strict';
+// ---- Site configuration (street address intentionally NOT shown in the UI) ----
+const SITE = { lat: -37.719, lon: 144.949, tz: 'Australia/Melbourne', tilt: 22 };
+// Open-Meteo azimuth convention: 0 = south, -90 = east, 90 = west, 180 = north
+const AZIMUTH = { north: 180, east: -90, west: 90, south: 0 };
+const ORIENT = { north: ['north'], ew: ['east', 'west'], east: ['east'], west: ['west'], south: ['south'] };
+const FALLBACK_FACTOR = { north: 1, ew: 0.92, east: 0.88, west: 0.88, south: 0.75 }; // used only if GTI is missing
+const COND = [
+  { max: 30,  key: 'sunny',    label: 'Sunny' },
+  { max: 60,  key: 'partly',   label: 'Partly cloudy' },
+  { max: 80,  key: 'cloudy',   label: 'Cloudy' },
+  { max: 101, key: 'overcast', label: 'Heavy overcast' },
+];
+const CACHE_KEY = 'solarForecastCache.v2';
+const TIMEOUT_MS = 15000;
+const STALE_MS = 60 * 60 * 1000;
+
+const $ = id => document.getElementById(id);
+const state = { days: null, stats: null, fetchedAt: null, selected: 0 };
+let inflight = null;
+
+// ---------------- Helpers ----------------
+const nonNeg = v => (Number.isFinite(v) ? Math.max(0, v) : null);
+const todayISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: SITE.tz }).format(new Date());
+function fmtDate(iso, opts) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-AU', { timeZone: 'UTC', ...opts });
+}
+const fmtStamp = d => d.toLocaleString('en-AU', { timeZone: SITE.tz, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const hh = h => String(h).padStart(2, '0') + ':00';
+function niceMax(v) {
+  if (!(v > 0)) return 1;
+  const exp = 10 ** Math.floor(Math.log10(v)), f = v / exp;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * exp;
+}
+const fmtTick = v => (Number.isInteger(v) ? String(v) : v.toFixed(1));
+const condFor = c => (c == null ? { key: 'cloudy', label: 'Unknown' } : COND.find(x => c <= x.max));
+function settings() {
+  return { size: +$('systemSize').value, orient: $('orientation').value, pr: +$('pr').value };
+}
+
+// ---------------- Status ----------------
+function setStatus(kind, msg, retry = false) {
+  const el = $('status');
+  el.className = 'status ' + kind;
+  el.textContent = msg;
+  if (retry) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'link'; b.textContent = 'Retry';
+    b.addEventListener('click', loadForecast);
+    el.append(' ', b);
+  }
+}
+
+// ---------------- Data ----------------
+function apiUrl(azimuth) {
+  const p = new URLSearchParams({
+    latitude: SITE.lat, longitude: SITE.lon, timezone: SITE.tz, forecast_days: 7,
+    hourly: 'shortwave_radiation,cloud_cover,global_tilted_irradiance',
+    tilt: SITE.tilt, azimuth,
+  });
+  return 'https://api.open-meteo.com/v1/forecast?' + p;
+}
+
+async function fetchJson(url, signal) {
+  const r = await fetch(url, { signal });
+  let body = null;
+  try { body = await r.json(); } catch { /* non-JSON body */ }
+  if (!r.ok || !body || body.error) throw new Error((body && body.reason) || `server returned HTTP ${r.status}`);
+  return body;
+}
+
+// Turn the 4 API responses into [{date, hours:[{hour, ghi, cloud, gti:{north,east,west,south}}]}]
+function buildModel(res) {
+  const h = res.north && res.north.hourly;
+  if (!h || !Array.isArray(h.time) || h.time.length < 24) throw new Error('unexpected response format');
+  const n = h.time.length;
+  for (const k of Object.keys(AZIMUTH)) {
+    const a = res[k] && res[k].hourly && res[k].hourly.global_tilted_irradiance;
+    if (!Array.isArray(a) || a.length !== n) throw new Error('unexpected response format');
+  }
+  const days = [];
+  let cur = null;
+  for (let i = 0; i < n; i++) {
+    const [date, time] = h.time[i].split('T');
+    if (!cur || cur.date !== date) { cur = { date, hours: [] }; days.push(cur); }
+    const gti = {};
+    for (const k of Object.keys(AZIMUTH)) gti[k] = nonNeg(res[k].hourly.global_tilted_irradiance[i]);
+    const cc = (h.cloud_cover || [])[i];
+    cur.hours.push({
+      hour: +time.slice(0, 2),
+      ghi: nonNeg((h.shortwave_radiation || [])[i]) ?? 0,
+      cloud: Number.isFinite(cc) ? cc : null,
+      gti,
+    });
+  }
+  return days;
+}
+
+// Plane-of-array irradiance (W/m²) for the chosen orientation
+function poa(hr, orient) {
+  const vals = ORIENT[orient].map(k => hr.gti[k]);
+  if (vals.some(v => v == null)) return hr.ghi * FALLBACK_FACTOR[orient];
+  return vals.reduce((a, b) => a + b, 0) / vals.length; // E-W split = average of both faces
+}
+
+function dayStats(day, idx, s) {
+  // Open-Meteo radiation is the mean over the PRECEDING hour, so 1 value = 1 hour of energy (kWh).
+  const hourly = day.hours.map(hr => ({ hour: hr.hour, cloud: hr.cloud, kw: poa(hr, s.orient) / 1000 * s.size * s.pr }));
+  const total = hourly.reduce((a, p) => a + p.kw, 0);
+  let peakIdx = 0;
+  hourly.forEach((p, i) => { if (p.kw > hourly[peakIdx].kw) peakIdx = i; });
+  // Average cloud cover over daylight hours only (night cloud doesn't affect generation)
+  let lit = day.hours.filter(hr => hr.ghi > 0 && hr.cloud != null);
+  if (!lit.length) lit = day.hours.filter(hr => hr.cloud != null);
+  const cloud = lit.length ? lit.reduce((a, hr) => a + hr.cloud, 0) / lit.length : null;
+  const rel = idx === 0 && day.date === todayISO() ? 'Today' : null;
+  return {
+    date: day.date, hourly, total, cloud, cond: condFor(cloud),
+    peak: hourly[peakIdx].kw, peakHour: hourly[peakIdx].hour,
+    weekday: fmtDate(day.date, { weekday: 'short' }),
+    dm: fmtDate(day.date, { day: 'numeric', month: 'short' }),
+    label: fmtDate(day.date, { weekday: 'short', day: 'numeric', month: 'short' }),
+    rel,
+  };
+}
+
+// ---------------- Cache (offline fallback) ----------------
+function saveCache(res, fetchedAt) {
+  try {
+    const slim = {};
+    for (const k of Object.keys(res)) slim[k] = { hourly: res[k].hourly };
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ fetchedAt: fetchedAt.toISOString(), res: slim }));
+  } catch { /* storage unavailable or full */ }
+}
+function loadCache() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE_KEY));
+    if (!c) return null;
+    const days = buildModel(c.res).filter(d => d.date >= todayISO());
+    return days.length ? { days, fetchedAt: new Date(c.fetchedAt) } : null;
+  } catch { return null; }
+}
+
+// ---------------- Loading ----------------
+async function loadForecast() {
+  if (inflight) inflight.abort();
+  const ctrl = new AbortController();
+  inflight = ctrl;
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, TIMEOUT_MS);
+  $('refresh').disabled = true;
+  setStatus('info', '⏳ Loading forecast…');
+  try {
+    const entries = await Promise.all(
+      Object.entries(AZIMUTH).map(async ([k, az]) => [k, await fetchJson(apiUrl(az), ctrl.signal)])
+    );
+    const res = Object.fromEntries(entries);
+    state.days = buildModel(res).slice(0, 7);
+    state.fetchedAt = new Date();
+    saveCache(res, state.fetchedAt);
+    render();
+    setStatus('ok', `✅ Forecast loaded successfully · updated ${fmtStamp(state.fetchedAt)} (Melbourne time)`);
+  } catch (e) {
+    if (ctrl !== inflight) return; // superseded by a newer request
+    console.error('Forecast load failed:', e);
+    const reason = timedOut ? 'the request timed out'
+      : !navigator.onLine ? 'you appear to be offline'
+      : e instanceof TypeError ? 'network error (check your connection)'
+      : e.message;
+    if (state.days) {
+      setStatus('warn', `⚠️ Couldn't refresh (${reason}). Showing the forecast from ${fmtStamp(state.fetchedAt)}.`, true);
+    } else {
+      setStatus('error', `❌ Failed to load forecast: ${reason}.`, true);
+      renderEmpty();
+    }
+  } finally {
+    clearTimeout(timer);
+    if (ctrl === inflight) { inflight = null; $('refresh').disabled = false; }
+  }
+}
+
+// ---------------- Rendering ----------------
+function render() {
+  if (!state.days || !state.days.length) return renderEmpty();
+  const s = settings();
+  state.stats = state.days.map((d, i) => dayStats(d, i, s));
+  if (state.selected >= state.stats.length) state.selected = 0;
+  renderTiles();
+  drawDaily();
+  drawHourly();
+  renderRows();
+}
+
+function renderEmpty() {
+  const msg = y => `<text class="empty" x="450" y="${y}" text-anchor="middle">No forecast data available</text>`;
+  $('dailyChart').innerHTML = msg(180);
+  $('hourlyChart').innerHTML = msg(170);
+  $('tiles').innerHTML = ''; $('days').innerHTML = ''; $('total').textContent = '';
+}
+
+function renderTiles() {
+  const st = state.stats;
+  const total = st.reduce((a, d) => a + d.total, 0);
+  const best = st.reduce((a, d) => (d.total > a.total ? d : a), st[0]);
+  const first = st[0];
+  const tile = (k, v, unit) => `<div class="tile"><div class="k">${k}</div><div class="v">${v} <small>${unit}</small></div></div>`;
+  $('tiles').innerHTML =
+    tile('7-day total', total.toFixed(1), 'kWh') +
+    tile(first.rel || first.label, first.total.toFixed(1), 'kWh') +
+    tile('Daily average', (total / st.length).toFixed(1), 'kWh') +
+    tile(`Best day · ${best.label}`, best.total.toFixed(1), 'kWh');
+  $('total').innerHTML = `<strong>${st.length}-day total:</strong> ${total.toFixed(1)} kWh`;
+}
+
+function yGrid(ymax, m, iw, ih, unit, steps = 5) {
+  let s = '';
+  for (let k = 0; k <= steps; k++) {
+    const v = (ymax * k) / steps, y = m.t + ih - (ih * k) / steps;
+    s += `<line class="grid" x1="${m.l}" x2="${m.l + iw}" y1="${y}" y2="${y}"/>` +
+         `<text class="tick" x="${m.l - 8}" y="${y + 4}" text-anchor="end">${fmtTick(v)}</text>`;
+  }
+  s += `<text class="tick" x="${m.l - 8}" y="${m.t - 12}" text-anchor="end">${unit}</text>`;
+  s += `<line class="axis" x1="${m.l}" x2="${m.l + iw}" y1="${m.t + ih}" y2="${m.t + ih}"/>`;
+  return s;
+}
+
+function drawDaily() {
+  const st = state.stats, W = 900, H = 360, m = { l: 56, r: 16, t: 30, b: 56 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const ymax = niceMax(Math.max(...st.map(d => d.total)));
+  const band = iw / st.length, bw = Math.min(70, band * 0.6);
+  let svg = yGrid(ymax, m, iw, ih, 'kWh');
+  st.forEach((d, i) => {
+    const h = (d.total / ymax) * ih, cx = m.l + i * band + band / 2, y = m.t + ih - h;
+    const cloudTxt = d.cloud == null ? 'cloud n/a' : `${d.cloud.toFixed(0)}% daytime cloud`;
+    svg += `<g class="bar${i === state.selected ? ' sel' : ''}" data-day="${i}" role="button" tabindex="0"
+        aria-pressed="${i === state.selected}" aria-label="${d.label}: ${d.total.toFixed(1)} kWh, ${d.cond.label}">
+      <title>${d.label} — ${d.total.toFixed(1)} kWh · ${d.cond.label} (${cloudTxt})</title>
+      <rect class="hit" x="${m.l + i * band + 2}" y="${m.t - 24}" width="${band - 4}" height="${ih + 24 + m.b - 4}" rx="6"/>
+      <rect class="c-${d.cond.key}" x="${cx - bw / 2}" y="${y}" width="${bw}" height="${Math.max(0, h)}" rx="4"/>
+      <text class="val" x="${cx}" y="${y - 8}" text-anchor="middle">${d.total.toFixed(1)}</text>
+      <text x="${cx}" y="${m.t + ih + 22}" text-anchor="middle">${d.rel || d.weekday}</text>
+      <text class="tick" x="${cx}" y="${m.t + ih + 40}" text-anchor="middle">${d.dm}</text>
+    </g>`;
+  });
+  $('dailyChart').innerHTML = svg;
+}
+
+function drawHourly() {
+  const d = state.stats[state.selected];
+  const W = 900, H = 340, m = { l: 56, r: 20, t: 34, b: 40 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  // Same y-scale for every day so days can be compared visually
+  const ymax = niceMax(Math.max(...state.stats.map(x => x.peak)));
+  const X = h => m.l + (h / 24) * iw, Y = v => m.t + ih - (v / ymax) * ih;
+  let svg = yGrid(ymax, m, iw, ih, 'kW');
+  for (let h = 0; h <= 24; h += 3) {
+    svg += `<text class="tick" x="${X(h)}" y="${m.t + ih + 22}" text-anchor="middle">${hh(h % 24 === 0 && h ? 24 : h)}</text>`;
+  }
+  // Each value covers (hour-1 → hour); plot at the midpoint of that interval
+  const pts = d.hourly.map(p => [X(Math.max(0, p.hour - 0.5)), Y(p.kw), p]);
+  const base = Y(0);
+  const line = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  svg += `<path class="area" d="M${X(0)},${base} L${line.replace(/ /g, ' L')} L${X(24)},${base} Z"/>`;
+  svg += `<polyline class="line" points="${line} ${X(24)},${base}"/>`;
+  pts.forEach(([x, y, p]) => {
+    if (p.kw <= 0) return;
+    const from = hh((p.hour + 23) % 24), to = hh(p.hour || 24);
+    const cc = p.cloud == null ? '' : ` · ${p.cloud.toFixed(0)}% cloud`;
+    svg += `<circle class="dot" cx="${x}" cy="${y}" r="3"/>` +
+           `<circle class="hover-pt" cx="${x}" cy="${y}" r="12"><title>${from}–${to}: ${p.kw.toFixed(2)} kW${cc}</title></circle>`;
+  });
+  if (d.peak > 0) {
+    const px = X(Math.max(0, d.peakHour - 0.5)), py = Y(d.peak);
+    svg += `<text class="val" x="${px}" y="${py - 12}" text-anchor="middle">peak ${d.peak.toFixed(1)} kW</text>`;
+  }
+  $('hourlyChart').innerHTML = svg;
+  $('hourlyChart').setAttribute('aria-label', `Hourly generation for ${d.label}: ${d.total.toFixed(1)} kWh total, peak ${d.peak.toFixed(1)} kW`);
+  const peakTxt = d.peak > 0 ? ` · peak ${d.peak.toFixed(1)} kW (${hh((d.peakHour + 23) % 24)}–${hh(d.peakHour || 24)})` : '';
+  $('hourlyTitle').textContent = `Hourly generation profile — ${d.label}${d.rel ? ' (' + d.rel + ')' : ''} · ${d.total.toFixed(1)} kWh${peakTxt}`;
+}
+
+function renderRows() {
+  $('days').innerHTML = state.stats.map((d, i) => `
+    <button type="button" class="day-row" data-day="${i}" aria-pressed="${i === state.selected}">
+      <span class="sw c-${d.cond.key}" aria-hidden="true"></span>
+      <span>${d.label}${d.rel ? `<span class="rel">${d.rel}</span>` : ''}</span>
+      <span class="kwh">${d.total.toFixed(1)} kWh</span>
+      <span class="cc">${d.cond.label} · ${d.cloud == null ? 'n/a' : d.cloud.toFixed(0) + '%'} cloud</span>
+    </button>`).join('');
+}
+
+function selectDay(i) {
+  if (!state.stats || i === state.selected || !(i >= 0 && i < state.stats.length)) return;
+  state.selected = i;
+  drawDaily();
+  drawHourly();
+  document.querySelectorAll('.day-row').forEach((r, k) => r.setAttribute('aria-pressed', String(k === i)));
+  const bar = document.querySelector(`#dailyChart .bar[data-day="${i}"]`);
+  if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#dailyChart') && bar) bar.focus();
+}
+
+// ---------------- Events ----------------
+document.addEventListener('click', e => {
+  const el = e.target.closest && e.target.closest('[data-day]');
+  if (el) selectDay(+el.dataset.day);
+});
+$('dailyChart').addEventListener('keydown', e => {
+  const el = e.target.closest('[data-day]');
+  if (!el) return;
+  const i = +el.dataset.day;
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectDay(i); }
+  if (e.key === 'ArrowRight') { e.preventDefault(); selectDay(Math.min(i + 1, state.stats.length - 1)); }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); selectDay(Math.max(i - 1, 0)); }
+});
+$('systemSize').addEventListener('input', e => { $('kwOut').textContent = e.target.value + ' kW'; render(); });
+$('orientation').addEventListener('change', render);
+$('pr').addEventListener('change', render);
+$('refresh').addEventListener('click', loadForecast);
+// Refresh automatically when the tab comes back into view and data is over an hour old
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && !inflight && (!state.fetchedAt || Date.now() - state.fetchedAt > STALE_MS)) loadForecast();
+});
+
+// ---------------- Start ----------------
+(function init() {
+  const cached = loadCache();
+  if (cached) { state.days = cached.days.slice(0, 7); state.fetchedAt = cached.fetchedAt; render(); }
+  else renderEmpty();
+  loadForecast();
+})();
 </script>
-</body></html>
+</body>
+</html>
